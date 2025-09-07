@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-route
 import { AuthProvider } from "./auth/AuthProvider";
 import HomePage from "./pages/HomePage";
 import ProfileCreation from "./pages/ProfileCreation";
-import Dashboard from "./pages/Dashboard";
+import Dashboard from "./pages/main-dashboard";
 import LoginPage from "./pages/LoginPage";
 import Footer from "./pages/HomePage/Footer";
 import Header from "./pages/HomePage/Header";

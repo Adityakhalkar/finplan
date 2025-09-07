@@ -248,19 +248,19 @@ const Hero = ({ model, logos = [] }) => {
           to make smarter decisions with clarity and confidence.
         </p>
 
-  <div className="mt-8">
-  <button
-    onClick={() => {
-      if (!loading) handleLetsStart();
-    }}
-    className={`inline-block bg-black text-white font-medium text-sm md:text-base px-8 py-3 rounded-full hover:bg-indigo-800 hover:text-white transition duration-300 shadow-md ${
-      loading ? "opacity-70 pointer-events-none" : ""
-    }`}
-    aria-disabled={loading}
-  >
-    {loading ? "Please wait..." : "Let's Plan your dream"}
-  </button>
-</div>
+        <div className="mt-8">
+          <button
+            onClick={() => {
+              if (!loading) handleLetsStart();
+            }}
+            className={`inline-block bg-black text-white font-medium text-sm md:text-base px-8 py-3 rounded-full hover:bg-indigo-800 hover:text-white transition duration-300 shadow-md ${
+              loading ? "opacity-70 pointer-events-none" : ""
+            }`}
+            aria-disabled={loading}
+          >
+            {loading ? "Please wait..." : "Let's Plan your dream"}
+          </button>
+        </div>
 
         {/* bottom divider + logos row */}
         <div className="mt-10 border-t border-gray-200 pt-6">
@@ -287,7 +287,12 @@ const Hero = ({ model, logos = [] }) => {
 
           <div className="mt-4 flex flex-wrap items-center gap-6">
             {logos.map((l, i) => (
-              <img key={i} src={l ?? "/placeholder.svg"} alt={`Partner ${i + 1}`} className="h-6 object-contain" />
+              <img
+                key={i}
+                src={l ?? "/placeholder.svg"}
+                alt={`Partner ${i + 1}`}
+                className="h-6 object-contain"
+              />
             ))}
           </div>
         </div>
@@ -295,7 +300,11 @@ const Hero = ({ model, logos = [] }) => {
 
       {/* Image column */}
       <div className="md:w-1/2 w-full mb-6 md:mb-0 flex justify-end px-6 md:px-12 relative">
-        <img src={model ?? "/placeholder.svg"} alt="Financial planning illustration" className="w-[650px] md:w-[700px] max-w-full h-auto rounded-2xl shadow" />
+        <img
+          src={model ?? "/placeholder.svg"}
+          alt="Financial planning illustration"
+          className="w-[650px] md:w-[700px] max-w-full h-auto rounded-2xl"
+        />
       </div>
     </section>
   );

@@ -3,7 +3,7 @@ import Features from "./HomePage/Features";
 
 /* Assets */
 import Logo from "../assets/logo.png";
-import Model from "../assets/model.png";
+import Model from "../assets/model6.png";
 import Logo1 from "../assets/Logo-1.png";
 import Logo2 from "../assets/Logo-2.png";
 import Logo3 from "../assets/Logo-3.png";

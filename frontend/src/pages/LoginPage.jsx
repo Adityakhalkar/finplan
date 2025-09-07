@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import LoginImg from "../assets/LoginPageBg.png";
+import LoginImg from "../assets/LoginBg.png";
 import { useAuth } from "../auth/AuthProvider";
 
 export default function LoginPage() {

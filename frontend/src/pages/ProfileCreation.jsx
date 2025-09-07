@@ -99,8 +99,6 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
   const [fullName, setFullName] = useState(user?.name || "")
   const [email, setEmail] = useState(user?.email || "")
   const [phone, setPhone] = useState("")
-  // UI-only verification flag (not sent)
-  const [phoneVerified, setPhoneVerified] = useState(false)
   const [dob, setDob] = useState("")
   const age = useMemo(() => {
     if (!dob) return null
@@ -112,6 +110,11 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
     if (m < 0 || (m === 0 && t.getDate() < d.getDate())) yrs--
     return yrs
   }, [dob])
+
+  // NEW: demographics
+  const [gender, setGender] = useState("")
+  const [occupation, setOccupation] = useState("")
+  const [maritalStatus, setMaritalStatus] = useState("")
 
   /* ---------- Residence & address ---------- */
   const [city, setCity] = useState("")
@@ -141,12 +144,19 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
   /* ---------- Financials (bands + exact fallback) ---------- */
   const [annualIncomeBand, setAnnualIncomeBand] = useState("")
   const [annualGrossIncome, setAnnualGrossIncome] = useState("")
+  // NEW: monthly income (allow user to enter monthly directly)
+  const [monthlyIncome, setMonthlyIncome] = useState("")
+
   const [monthlyExpenseBand, setMonthlyExpenseBand] = useState("")
   const [monthlyExpenses, setMonthlyExpenses] = useState("")
   const [investableAssetBand, setInvestableAssetBand] = useState("")
   const [investableAssets, setInvestableAssets] = useState("")
   const [outstandingDebtBand, setOutstandingDebtBand] = useState("")
   const [outstandingDebt, setOutstandingDebt] = useState("")
+
+  // NEW: monthly savings (amount or percent)
+  const [monthlySavingsAmt, setMonthlySavingsAmt] = useState("")
+  const [monthlySavingsPct, setMonthlySavingsPct] = useState("")
 
   const [taxBracket, setTaxBracket] = useState("")
   const [filingStatus, setFilingStatus] = useState("")
@@ -251,6 +261,12 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
     setInsDraft({ type: "Life", coverage: "", premium: "" })
   }
 
+  /* ---------- Loans (NEW) ---------- */
+  const [hasLoans, setHasLoans] = useState(false)
+  const [loanTypes, setLoanTypes] = useState([]) // array of strings
+  const [approxEmi, setApproxEmi] = useState("")
+  const toggleLoanType = (t) => setLoanTypes((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))
+
   /* ---------- Connectors & docs ---------- */
   const [bankConnected, setBankConnected] = useState(false)
   const [brokerConnected, setBrokerConnected] = useState(false)
@@ -276,6 +292,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
   const [notes, setNotes] = useState("")
   const [errors, setErrors] = useState({})
   const [loadingSave, setLoadingSave] = useState(false)
+  const [investHorizon, setInvestHorizon] = useState("")
 
   /* ---------- Validation per step ---------- */
   const validateStep = useCallback(
@@ -291,13 +308,15 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
           if (Number.isNaN(yr) || yr < 1900 || yr > CURRENT_YEAR) iss.dob = "Invalid DOB"
         }
         if (!city.trim() || !stateVal.trim()) iss.residence = "City & state required"
+        if (!gender) iss.gender = "Select gender"
+        if (!occupation) iss.occupation = "Select occupation"
       }
       if (idx === 1) {
-        const okIncome = annualIncomeBand || isPositiveNumber(annualGrossIncome)
+        const okIncome = monthlyIncome || annualIncomeBand || isPositiveNumber(annualGrossIncome)
         const okExpense = monthlyExpenseBand || isPositiveNumber(monthlyExpenses)
         const okAssets = investableAssetBand || isPositiveNumber(investableAssets)
 
-        if (!okIncome) iss.annualGrossIncome = "Enter income (band or exact)"
+        if (!okIncome) iss.monthlyIncome = "Enter monthly income (or annual/band)"
         if (!okExpense) iss.monthlyExpenses = "Enter monthly expenses (band or exact)"
         if (!okAssets) iss.investableAssets = "Enter investable assets (band or exact)"
         if (outstandingDebt === "" || outstandingDebt === null) {
@@ -320,6 +339,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
       phone,
       dob,
       city,
+      monthlyIncome, 
       stateVal,
       annualIncomeBand,
       annualGrossIncome,
@@ -334,6 +354,8 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
       employmentType,
       goals,
       experience,
+      gender,
+      occupation,
     ],
   )
 
@@ -375,10 +397,19 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
     }
     setLoadingSave(true)
 
-    const resolvedAnnual = isPositiveNumber(annualGrossIncome)
-      ? parseNumber(annualGrossIncome)
-      : annualIncomeBand && BAND_TO_ESTIMATE.income[annualIncomeBand]
-        ? BAND_TO_ESTIMATE.income[annualIncomeBand]
+    // Resolve monthlyIncome: prefer explicit monthly, else derive from annual
+    const resolvedMonthly = isPositiveNumber(monthlyIncome)
+      ? parseNumber(monthlyIncome)
+      : isPositiveNumber(annualGrossIncome)
+        ? Math.round(parseNumber(annualGrossIncome) / 12)
+        : annualIncomeBand && BAND_TO_ESTIMATE.income[annualIncomeBand]
+          ? Math.round(BAND_TO_ESTIMATE.income[annualIncomeBand] / 12)
+          : null
+
+    const resolvedExpenses = isPositiveNumber(monthlyExpenses)
+      ? parseNumber(monthlyExpenses)
+      : monthlyExpenseBand && BAND_TO_ESTIMATE.expenses[monthlyExpenseBand]
+        ? BAND_TO_ESTIMATE.expenses[monthlyExpenseBand]
         : null
 
     const resolvedAssets = isPositiveNumber(investableAssets)
@@ -387,112 +418,161 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
         ? BAND_TO_ESTIMATE.assets[investableAssetBand]
         : null
 
-    const resolvedExpenses = isPositiveNumber(monthlyExpenses)
-      ? parseNumber(monthlyExpenses)
-      : monthlyExpenseBand && BAND_TO_ESTIMATE.expenses[monthlyExpenseBand]
-        ? BAND_TO_ESTIMATE.expenses[monthlyExpenseBand]
+    // Monthly savings: prefer explicit amount, else percent of resolvedMonthly
+    const resolvedMonthlySavingsAmt = isPositiveNumber(monthlySavingsAmt)
+      ? parseNumber(monthlySavingsAmt)
+      : isPositiveNumber(monthlySavingsPct) && resolvedMonthly
+        ? Math.round((resolvedMonthly * parseNumber(monthlySavingsPct)) / 100)
         : null
 
-    // full debug payload (keeps nested structure for local debugging/logging)
-    const debugPayload = {
-      personal: {
-        fullName: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        dob: dob || null,
-        age: age === null ? null : age,
-      },
-      residence: {
-        addressLine: addressLine.trim() || null,
-        city: city.trim() || null,
-        state: stateVal.trim() || null,
-      },
-      family: { dependentsCount, dependentsAges },
-      employment: { employmentType, employer: employer.trim() || null },
-      financials: {
-        annualGrossIncome: resolvedAnnual,
-        annualIncomeBand: annualIncomeBand || null,
-        monthlyExpenses: resolvedExpenses,
-        monthlyExpenseBand: monthlyExpenseBand || null,
-        investableAssets: resolvedAssets,
-        investableAssetBand: investableAssetBand || null,
-        outstandingDebt: parseNumber(outstandingDebt) || null,
-        outstandingDebtBand: outstandingDebtBand || null,
-      },
-      tax: { taxBracket, filingStatus }, // kept in debug copy only
-      goals: goals.map((g) => ({ name: g.name, targetAmount: g.amount, targetDate: g.date, role: g.type })),
-      risk: { score: riskScore, quickAnswers: riskQuick },
-      insurance: insurancePolicies,
-      connectors: { bankConnected, brokerConnected, insuranceConnected },
-      documents: docs,
-      preferences: { experience, preferredAssets, desiredEmergencyMonths },
-      notes: notes.trim() || null,
-      collectedAt: new Date().toISOString(),
+    const resolvedMonthlySavingsPct = isPositiveNumber(monthlySavingsPct)
+      ? parseNumber(monthlySavingsPct)
+      : resolvedMonthly && resolvedMonthlySavingsAmt
+        ? Math.round((resolvedMonthlySavingsAmt / resolvedMonthly) * 100 * 100) / 100
+        : null
+
+    // Primary goal mapping
+    const primary = goals.find((g) => g.type === "primary") || goals[0] || null
+    const primaryGoal = primary ? primary.name : null
+    const goalTarget = primary ? primary.amount : null
+    let goalTimelineYears = null
+    if (primary && primary.date) {
+      const now = new Date()
+      const then = new Date(primary.date)
+      const diffDays = Math.max(0, (then - now) / (1000 * 60 * 60 * 24))
+      goalTimelineYears = Math.ceil(diffDays / 365)
     }
 
+    // Map preferred instruments (use preferredAssets array)
+    const prefInstruments = preferredAssets || []
+
+    // risk level mapping
+    const riskLevel = riskScore < 34 ? "low" : riskScore < 67 ? "moderate" : "high"
+
+    // Insurance aggregates
+    const healthInsurance = insurancePolicies
+      .filter((p) => String(p.type).toLowerCase().includes("health"))
+      .reduce((s, p) => s + (parseNumber(p.coverage) || 0), 0)
+    const lifeInsurance = insurancePolicies
+      .filter((p) => String(p.type).toLowerCase().includes("life"))
+      .reduce((s, p) => s + (parseNumber(p.coverage) || 0), 0)
+
+    // Emergency fund: prefer explicit emergencyFund if provided in notes? else compute desiredEmergencyMonths * resolvedExpenses
+    const resolvedEmergencyFund =
+      desiredEmergencyMonths && resolvedExpenses ? Math.round(desiredEmergencyMonths * resolvedExpenses) : null
+
     const serverPayload = {
-      personal: {
-        fullName: fullName?.trim() || "",
-        email: email?.trim() || "",
-        phone: phone?.trim() || null,
-        dob: dob || null,
-        age: age === null ? null : age,
-      },
-      residence: {
-        addressLine: addressLine?.trim() || null,
-        city: city?.trim() || null,
-        state: stateVal?.trim() || null,
-      },
-      family: {
-        dependentsCount: Number.isFinite(Number(dependentsCount)) ? Number(dependentsCount) : 0,
-        dependentsAges: dependentsAges || [],
-      },
-      employment: {
-        employmentType: employmentType || null,
-        employer: employer?.trim() || null,
-      },
+      // Basic profile fields
+      dob: dob || null,
+      age: age === null ? null : age,
+      gender: gender || null,
+      occupation: occupation || null,
+      marital_status: maritalStatus || null,
+      dependents_count: Number.isFinite(Number(dependentsCount)) ? Number(dependentsCount) : 0,
+
+      // Financial fields
+      monthly_income: resolvedMonthly,
+      monthly_expenses: resolvedExpenses,
+      monthly_savings_amt: resolvedMonthlySavingsAmt,
+      monthly_savings_pct: resolvedMonthlySavingsPct,
+      has_loans: hasLoans ? true : false,
+      loan_types: JSON.stringify(loanTypes),
+      approx_emi: isPositiveNumber(approxEmi) ? parseNumber(approxEmi) : null,
+      primary_goal: primaryGoal,
+      goal_target: goalTarget,
+      goal_timeline_years: goalTimelineYears,
+      pref_instruments: JSON.stringify(prefInstruments),
+      invest_horizon: investHorizon || null,
+      risk_level: riskLevel,
+      health_insurance: healthInsurance || null,
+      life_insurance: lifeInsurance || null,
+      emergency_fund: resolvedEmergencyFund,
+      collected_at: new Date().toISOString(),
+
+      // Personal information
+      full_name: fullName.trim() || null,
+      phone: phone.trim() || null,
+      address_line: addressLine.trim() || null,
+      city: city.trim() || null,
+      state: stateVal.trim() || null,
+
+      // Tax and employment
+      tax_bracket: taxBracket || null,
+      filing_status: filingStatus || null,
+      employment_type: employmentType || null,
+      employer: employer.trim() || null,
+      dependents_ages: JSON.stringify(dependentsAges.filter((age) => age && age.trim())),
+
+      // Financial assets and income
+      annual_income: isPositiveNumber(annualGrossIncome) ? parseNumber(annualGrossIncome) : null,
+      annual_income_band: annualIncomeBand || null,
+      investable_assets: isPositiveNumber(investableAssets)
+        ? parseNumber(investableAssets)
+        : investableAssetBand && BAND_TO_ESTIMATE.assets[investableAssetBand]
+          ? BAND_TO_ESTIMATE.assets[investableAssetBand]
+          : null,
+      investable_assets_band: investableAssetBand || null,
+      outstanding_debt: isPositiveNumber(outstandingDebt)
+        ? parseNumber(outstandingDebt)
+        : outstandingDebtBand &&
+            outstandingDebtBand !== "0" &&
+            BAND_TO_ESTIMATE.debt &&
+            BAND_TO_ESTIMATE.debt[outstandingDebtBand]
+          ? BAND_TO_ESTIMATE.debt[outstandingDebtBand]
+          : null,
+      outstanding_debt_band: outstandingDebtBand || null,
+
+      goals: JSON.stringify(goals || []),
+      preferred_assets: JSON.stringify(preferredAssets || []),
+      risk_score: riskScore || null,
+      experience_level: experience || null,
+      insurance_policies: JSON.stringify(insurancePolicies || []),
+      desired_emergency_months: desiredEmergencyMonths || null,
+    }
+
+    // Keep a debug payload for human-friendly display / local save
+    const debugPayload = {
+      personal: { fullName: fullName.trim(), email: email.trim(), phone: phone.trim(), dob, age },
+      residence: { addressLine: addressLine.trim() || null, city: city.trim() || null, state: stateVal.trim() || null },
+      family: { dependentsCount, dependentsAges },
+      employment: { occupation, employmentType, employer: employer.trim() || null },
       financials: {
-        annualGrossIncome: resolvedAnnual,
+        monthlyIncome: resolvedMonthly,
         monthlyExpenses: resolvedExpenses,
+        monthlySavingsAmt: resolvedMonthlySavingsAmt,
+        monthlySavingsPct: resolvedMonthlySavingsPct,
         investableAssets: resolvedAssets,
         outstandingDebt: parseNumber(outstandingDebt) || null,
-        taxBracket: taxBracket || null,
-        filingStatus: filingStatus || null,
       },
+      loans: { hasLoans, loanTypes, approxEmi: parseNumber(approxEmi) || null },
+      goals,
       risk: {
-        score: Number.isFinite(Number(riskScore)) ? Number(riskScore) : null,
+        quickAnswers: Array.isArray(riskQuick) ? riskQuick : [], // 👈 Fixed: use riskQuick instead of riskAnswers
+        score: riskScore,
       },
-      preferences: {
-        experience,
-        preferredAssets,
-        desiredEmergencyMonths,
-        connectors: { bankConnected, brokerConnected, insuranceConnected },
-      },
-      insurance: insurancePolicies || [],
-      notes: notes?.trim() || null,
+      insurance: insurancePolicies,
+      preferences: { experience, preferredAssets, desiredEmergencyMonths, investHorizon },
       collectedAt: new Date().toISOString(),
     }
 
     console.log("=== PROFILE PAYLOAD DEBUG ===")
     console.log("DEBUG payload (nested structure):", debugPayload)
-    console.log("SERVER payload (flattened for DB):", serverPayload)
-    console.log("SERVER payload keys:", Object.keys(serverPayload))
-    console.log("SERVER payload JSON:", JSON.stringify(serverPayload, null, 2))
+    console.log("SERVER payload (flat for DB):", serverPayload)
+    console.log(JSON.stringify(serverPayload, null, 2))
     console.log("=============================")
 
     try {
       const ok = await sendProfileToBackend(serverPayload)
       if (ok) {
-        // Optionally update auth context to indicate profile completed
         setUser((prev) => ({ ...(prev || {}), profileCompleted: true }))
-        onSave(debugPayload) // pass the human-friendly payload to callback
+        onSave(debugPayload)
       }
     } finally {
       setLoadingSave(false)
     }
   }
 
-  /* sendProfileToBackend: tries refresh -> posts only serverPayload */
+  /* sendProfileToBackend unchanged */
   const sendProfileToBackend = async (serverPayload) => {
     try {
       let accessToken = localStorage.getItem("accessToken")
@@ -507,9 +587,8 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
         }
       }
 
-      console.log("[v0] Sending profile data to backend...")
-      console.log("[v0] Request URL:", "http://localhost:5000/api/profile")
-      console.log("[v0] Request payload:", JSON.stringify(serverPayload, null, 2))
+      console.log("[v1] Sending profile data to backend...")
+      console.log("[v1] Request URL:", "http://localhost:5000/api/profile")
 
       let response = await fetch("http://localhost:5000/api/profile", {
         method: "POST",
@@ -521,12 +600,9 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
         body: JSON.stringify(serverPayload),
       })
 
-      console.log("[v0] Response status:", response.status)
-      console.log("[v0] Response headers:", Object.fromEntries(response.headers.entries()))
+      console.log("[v1] Response status:", response.status)
 
-      // If unauthorized, try refresh once and retry
       if (response.status === 401) {
-        console.log("[v0] Unauthorized, attempting token refresh...")
         const refreshRes2 = await fetch("http://localhost:5000/auth/refresh", {
           method: "POST",
           credentials: "include",
@@ -536,7 +612,6 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
           if (r2.accessToken) {
             accessToken = r2.accessToken
             localStorage.setItem("accessToken", accessToken)
-            console.log("[v0] Token refreshed, retrying profile save...")
             response = await fetch("http://localhost:5000/api/profile", {
               method: "POST",
               headers: {
@@ -546,14 +621,13 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
               credentials: "include",
               body: JSON.stringify(serverPayload),
             })
-            console.log("[v0] Retry response status:", response.status)
           }
         }
       }
 
       if (response.ok) {
         const result = await response.json().catch(() => ({ message: "Profile saved" }))
-        console.log("[v0] Profile saved successfully:", result)
+        console.log("[v1] Profile saved successfully:", result)
         navigate("/dashboard")
         return true
       } else {
@@ -565,25 +639,23 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
           errorData = { error: errorText }
         }
 
-        console.error("[v0] Backend error response:", {
+        console.error("[v1] Backend error response:", {
           status: response.status,
           statusText: response.statusText,
           error: errorData,
         })
 
         if (response.status === 401) {
-          console.error("[v0] Not authorized while saving profile. Redirecting to login.")
           navigate("/login")
           return false
         } else {
           const errorMessage = errorData.error || errorData.message || `Server error (${response.status}): ${errorText}`
-          console.error("[v0] Failed to save profile:", errorMessage)
           window.alert(`Failed to save profile: ${errorMessage}`)
           return false
         }
       }
     } catch (error) {
-      console.error("[v0] Network or server error while saving profile:", error)
+      console.error("[v1] Network or server error while saving profile:", error)
       window.alert("Network or server error. Check console for details.")
       return false
     }
@@ -678,21 +750,14 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                     </div>
                     <input
                       aria-label="Phone"
+                      placeholder="XXXXX-XXXXX"
                       value={phone}
                       onChange={(e) => {
                         setPhone(e.target.value)
-                        setPhoneVerified(false)
                       }}
                       className="mt-1 w-full px-3 py-2 pl-8 border border-gray-400 rounded-md"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => alert("OTP send placeholder — implement backend OTP flow")}
-                    className={`px-3 py-2 rounded-md ${phoneVerified ? "bg-emerald-500 text-white" : "bg-white border"}`}
-                  >
-                    {phoneVerified ? "Verified" : "Verify"}
-                  </button>
                 </div>
                 <Err msg={errors.phone} />
               </div>
@@ -710,6 +775,41 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                 />
                 <Err msg={errors.dob} />
                 <div className="text-xs text-slate-400 mt-1">Age: {age === null ? "—" : `${age} yrs`}</div>
+              </div>
+
+              {/* NEW: gender, occupation */}
+              <div>
+                <label className="text-xs text-slate-600">Gender</label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                >
+                  <option value="">Select</option>
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                  <option value="prefer_not">Prefer not to say</option>
+                </select>
+                <Err msg={errors.gender} />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-600">Occupation</label>
+                <select
+                  value={occupation}
+                  onChange={(e) => setOccupation(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                >
+                  <option value="">Select</option>
+                  <option value="salaried_private">Salaried — Private</option>
+                  <option value="salaried_govt">Salaried — Govt</option>
+                  <option value="self_employed">Self-Employed</option>
+                  <option value="business">Business</option>
+                  <option value="student">Student</option>
+                  <option value="retired">Retired</option>
+                </select>
+                <Err msg={errors.occupation} />
               </div>
 
               <div className="sm:col-span-2">
@@ -751,6 +851,20 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                 </div>
                 <Err msg={errors.residence} />
               </div>
+
+              <div>
+                <label className="text-xs text-slate-600">Marital status</label>
+                <select
+                  value={maritalStatus}
+                  onChange={(e) => setMaritalStatus(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                >
+                  <option value="">Select</option>
+                  <option value="single">Single</option>
+                  <option value="married">Married</option>
+                  <option value="married_children">Married with children</option>
+                </select>
+              </div>
             </div>
 
             <div className="mt-4 flex justify-end gap-2">
@@ -773,12 +887,20 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-slate-600">Annual gross income *</label>
+                <label className="text-xs text-slate-600">Monthly income (preferred)</label>
+                <input
+                  aria-label="Monthly income exact"
+                  value={monthlyIncome}
+                  onChange={(e) => setMonthlyIncome(e.target.value)}
+                  placeholder="Enter monthly income (₹) or leave blank to use annual/band"
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                />
+                <div className="text-xs text-slate-400 mt-1">Or choose annual band below (we will derive monthly).</div>
                 <select
                   aria-label="Annual income band"
                   value={annualIncomeBand}
                   onChange={(e) => setAnnualIncomeBand(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                  className="mt-2 w-full px-3 py-2 border border-gray-400 rounded-md"
                 >
                   <option value="">Select</option>
                   {INCOME_BANDS.map((b) => (
@@ -796,7 +918,6 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                     className="mt-2 w-full px-3 py-2 border border-gray-400 rounded-md"
                   />
                 )}
-                <Err msg={errors.annualGrossIncome} />
               </div>
 
               <div>
@@ -932,7 +1053,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                   aria-label="Filing status"
                   value={filingStatus}
                   onChange={(e) => setFilingStatus(e.target.value)}
-                  className="mt-1 w-full px-3 py-1 border border-gray-400 rounded-md"
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
                 >
                   <option value="">Select</option>
                   {FILING_STATUSES.map((f) => (
@@ -988,6 +1109,70 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                         )
                       }
                       className="mt-1 w-full px-3 py-2 border-gray-400 border rounded-md"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* NEW: monthly savings */}
+              <div>
+                <label className="text-xs text-slate-600">Monthly savings (amount)</label>
+                <input
+                  value={monthlySavingsAmt}
+                  onChange={(e) => setMonthlySavingsAmt(e.target.value)}
+                  placeholder="₹ amount"
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-600">Monthly savings (%)</label>
+                <input
+                  value={monthlySavingsPct}
+                  onChange={(e) => setMonthlySavingsPct(e.target.value)}
+                  placeholder="% of income"
+                  className="mt-1 w-full px-3 py-2 border border-gray-400 rounded-md"
+                />
+              </div>
+
+              {/* NEW: Loans quick capture */}
+              <div>
+                <label className="text-xs text-slate-600">Do you have loans?</label>
+                <div className="mt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHasLoans(true)}
+                    className={`px-3 py-2 rounded-md ${hasLoans ? "bg-black text-white" : "bg-white border"}`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHasLoans(false)}
+                    className={`px-3 py-2 rounded-md ${!hasLoans ? "bg-black text-white" : "bg-white border"}`}
+                  >
+                    No
+                  </button>
+                </div>
+                {hasLoans && (
+                  <div className="mt-2 space-y-2">
+                    <div className="flex gap-2 flex-wrap">
+                      {["Home", "Car", "Education", "Personal", "Business"].map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => toggleLoanType(t.toLowerCase())}
+                          className={`px-3 py-2 rounded-md ${loanTypes.includes(t.toLowerCase()) ? "bg-black text-white" : "bg-white border"}`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      value={approxEmi}
+                      onChange={(e) => setApproxEmi(e.target.value)}
+                      placeholder="Approx EMI (₹)"
+                      className="mt-2 w-full px-3 py-2 border border-gray-400 rounded-md"
                     />
                   </div>
                 )}
@@ -1057,7 +1242,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                         placeholder="Amount (₹)"
                         value={primaryDraft.amount}
                         onChange={(e) => setPrimaryDraft((s) => ({ ...s, amount: e.target.value }))}
-                        className="px-3 py-1 border border-gray-400 rounded-md w-full"
+                        className="px-3 py-2 border border-gray-400 rounded-md w-full"
                       />
                     </div>
 
@@ -1090,7 +1275,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                         aria-label="Secondary goal"
                         value={secondaryDraft.name}
                         onChange={(e) => setSecondaryDraft((s) => ({ ...s, name: e.target.value, customName: "" }))}
-                        className="w-full px-3 py-1 border border-gray-400 rounded-md"
+                        className="w-full px-3 py-2 border border-gray-400 rounded-md"
                       >
                         <option value="">Select secondary goal</option>
                         {GOAL_OPTIONS.map((g) => {
@@ -1120,7 +1305,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                         placeholder="Amount (₹)"
                         value={secondaryDraft.amount}
                         onChange={(e) => setSecondaryDraft((s) => ({ ...s, amount: e.target.value }))}
-                        className="px-3 py-1 border border-gray-400 rounded-md w-full"
+                        className="px-3 py-2 border border-gray-400 rounded-md w-full"
                       />
                     </div>
 
@@ -1235,6 +1420,33 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                     ))}
                   </div>
                   {errors.preferredAssets && <div className="text-xs text-red-600 mt-2">{errors.preferredAssets}</div>}
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-600">Investment horizon</label>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInvestHorizon("short")}
+                      className={`px-3 py-2 rounded-md ${investHorizon === "short" ? "bg-black text-white" : "bg-white border"}`}
+                    >
+                      Short &lt;5 yrs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInvestHorizon("medium")}
+                      className={`px-3 py-2 rounded-md ${investHorizon === "medium" ? "bg-black text-white" : "bg-white border"}`}
+                    >
+                      Medium 5–10 yrs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInvestHorizon("long")}
+                      className={`px-3 py-2 rounded-md ${investHorizon === "long" ? "bg-black text-white" : "bg-white border"}`}
+                    >
+                      Long 10+ yrs
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -1450,14 +1662,8 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
                       Age: {age === null ? "—" : `${age} yrs`} • {city || "—"}, {stateVal || "—"}
                     </div>
                     <div>
-                      Income: ₹
-                      {isPositiveNumber(annualGrossIncome)
-                        ? parseNumber(annualGrossIncome).toLocaleString()
-                        : annualIncomeBand || "—"}{" "}
-                      • Assets: ₹
-                      {isPositiveNumber(investableAssets)
-                        ? parseNumber(investableAssets).toLocaleString()
-                        : investableAssetBand || "—"}
+                      Income: ₹{resolvedNumberToDisplay(annualGrossIncome, monthlyIncome, annualIncomeBand)} • Assets: ₹
+                      {resolvedNumberToDisplay(investableAssets, null, investableAssetBand)}
                     </div>
                     <div>
                       Goals: {goals.length} • Risk: {riskScore}%
@@ -1490,4 +1696,14 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
       </div>
     </div>
   )
+}
+
+/* Helper used inside the JSX quick review. Keeping it at bottom to keep file self-contained. */
+function resolvedNumberToDisplay(altExact, altMonthly, band) {
+  // altExact: could be annual or assets
+  // altMonthly: monthly input (for income display)
+  if (isPositiveNumber(altMonthly)) return parseNumber(altMonthly).toLocaleString()
+  if (isPositiveNumber(altExact)) return parseNumber(altExact).toLocaleString()
+  if (band) return band
+  return "—"
 }
