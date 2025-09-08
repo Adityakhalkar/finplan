@@ -251,7 +251,7 @@ const Header = ({ logo }) => {
     setLoading(true);
     try {
       const refreshRes = await fetch(
-        "http://localhost:5000/auth/refresh",
+        "http://localhost:8000/auth/refresh",
         {
           method: "POST",
           credentials: "include",
@@ -267,7 +267,7 @@ const Header = ({ logo }) => {
       const accessToken =
         localStorage.getItem("accessToken") || "";
       const meRes = await fetch(
-        "http://localhost:5000/api/me",
+        "http://localhost:8000/api/me",
         {
           method: "GET",
           credentials: "include",
@@ -283,7 +283,14 @@ const Header = ({ logo }) => {
       }
 
       const data = await meRes.json();
-      setUser({ ...data, isLoggedIn: true });
+      console.log("Header - /api/me response:", data);
+      setUser({ 
+        name: data.account?.full_name || "User",
+        email: data.account?.email || "",
+        isLoggedIn: true,
+        profileCompleted: !!data.profileCompleted,
+        userId: data.account?.user_id || null,
+      });
       if (data.profileCompleted) navigate("/dashboard");
       else navigate("/profile-creation");
     } catch (err) {
@@ -301,10 +308,10 @@ const Header = ({ logo }) => {
         <div className="flex items-center gap-8">
           <Link to="/" className="flex-shrink-0">
             <img
-              src={logo ?? "/placeholder.svg"}
+              src={"/logo.png"}
               alt="Logo"
               className="h-10 w-auto object-contain"
-            />
+            /> FinPlan
           </Link>
 
           <nav className="hidden lg:flex items-center gap-6 text-gray-700 text-sm font-medium">
@@ -317,65 +324,16 @@ const Header = ({ logo }) => {
               </Link>
             )}
             <Link
-              to="/investments"
+              to="/dashboard"
               className="hover:text-gray-900 transition"
             >
-              Investments
+              Dashboard
             </Link>
-            <Link
-              to="/pricing"
-              className="hover:text-gray-900 transition"
-            >
-              Pricing
-            </Link>
-            <Link
-              to="/faq"
-              className="hover:text-gray-900 transition"
-            >
-              FAQ
-            </Link>
-            <Link
-              to="/blog"
-              className="hover:text-gray-900 transition"
-            >
-              Blog
-            </Link>
-            <Link
-              to="/about"
-              className="hover:text-gray-900 transition"
-            >
-              About
-            </Link>
-
-            {/* Search */}
-            <div className="relative">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search markets..."
-                className="w-48 pl-10 pr-4 py-1.5 rounded-lg border border-gray-300 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
           </nav>
         </div>
 
         {/* Right Section */}
         <div className="flex items-center gap-4">
-          {/* Currency Selector */}
-          <select className="hidden md:block text-gray-600 text-sm border border-gray-300 rounded-lg px-3 py-1 bg-white hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500">
-            <option value="INR">₹ INR</option>
-            <option value="USD">$ USD</option>
-            <option value="EUR">€ EUR</option>
-          </select>
-
-          {/* Notifications */}
-          <button className="relative p-2 rounded-lg hover:bg-gray-100 transition">
-            <FiBell className="w-5 h-5 text-gray-600" />
-            <span className="absolute -top-1 -right-1 inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-semibold text-white bg-red-500 rounded-full">
-              3
-            </span>
-          </button>
-
           {isLoggedIn ? (
             <>
               {/* Profile Preview */}
@@ -418,24 +376,6 @@ const Header = ({ logo }) => {
                             ? "Loading..."
                             : "Dashboard"}
                         </button>
-                      </li>
-                      <li>
-                        <Link
-                          to="/settings"
-                          onClick={() => setOpen(false)}
-                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition"
-                        >
-                          Settings
-                        </Link>
-                      </li>
-                      <li>
-                        <Link
-                          to="/notifications"
-                          onClick={() => setOpen(false)}
-                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition"
-                        >
-                          Notifications
-                        </Link>
                       </li>
                     </ul>
                     <div className="border-t border-gray-200" />

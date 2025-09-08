@@ -159,14 +159,14 @@ const Hero = ({ model, logos = [] }) => {
     setLoading(true);
     try {
       // Try refresh (cookie-based)
-      await fetch("http://localhost:5000/auth/refresh", {
+      await fetch("http://localhost:8000/auth/refresh", {
         method: "POST",
         credentials: "include",
       });
 
       // Use saved access token if present
       let accessToken = localStorage.getItem("accessToken") || "";
-      let meRes = await fetch("http://localhost:5000/api/me", {
+      let meRes = await fetch("http://localhost:8000/api/me", {
         method: "GET",
         credentials: "include",
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
@@ -174,7 +174,7 @@ const Hero = ({ model, logos = [] }) => {
 
       // If unauthorized, try refresh again and retry
       if (meRes.status === 401) {
-        const refreshRes = await fetch("http://localhost:5000/auth/refresh", {
+        const refreshRes = await fetch("http://localhost:8000/auth/refresh", {
           method: "POST",
           credentials: "include",
         });
@@ -183,7 +183,7 @@ const Hero = ({ model, logos = [] }) => {
           if (refreshBody.accessToken) {
             localStorage.setItem("accessToken", refreshBody.accessToken);
             accessToken = refreshBody.accessToken;
-            meRes = await fetch("http://localhost:5000/api/me", {
+            meRes = await fetch("http://localhost:8000/api/me", {
               method: "GET",
               credentials: "include",
               headers: { Authorization: `Bearer ${accessToken}` },

@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { authAPI } from "../api/auth";
+import api from "../api/index";
 
 const AuthContext = createContext();
 
@@ -22,31 +24,30 @@ export function AuthProvider({ children }) {
     let mounted = true;
     (async () => {
       try {
-        // Attempt refresh (server will read httpOnly cookie)
-        await fetch("http://localhost:5000/auth/refresh", {
-          method: "POST",
-          credentials: "include",
-        });
+        // Check if we have a stored token
+        if (authAPI.isAuthenticated()) {
+          // Attempt to refresh token
+          await authAPI.refreshToken();
 
-        // Try to fetch /api/me using any stored access token
-        const storedToken = localStorage.getItem("accessToken") || "";
-        const meRes = await fetch("http://localhost:5000/api/me", {
-          method: "GET",
-          credentials: "include",
-          headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
-        });
-
-        if (meRes.ok) {
-          const data = await meRes.json();
-          if (!mounted) return;
-          setUser({
-            name: data.account?.full_name || "User",
-            email: data.account?.email || "",
-            avatar: data.account?.avatar || null,
-            isLoggedIn: true,
-            profileCompleted: !!data.profileCompleted,
-            userId: data.account?.user_id || null,
-          });
+          // Try to fetch user data
+          const meRes = await api.get('/api/me/');
+          
+          if (mounted) {
+            const data = meRes.data;
+            console.log("AuthProvider - /api/me/ response:", data);
+            console.log("AuthProvider - extracted full_name:", data.account?.full_name);
+            
+            const userData = {
+              name: data.account?.full_name || "User",
+              email: data.account?.email || "",
+              avatar: data.account?.avatar || null,
+              isLoggedIn: true,
+              profileCompleted: !!data.profileCompleted,
+              userId: data.account?.user_id || null,
+            };
+            console.log("AuthProvider - setting user data:", userData);
+            setUser(userData);
+          }
         } else {
           setUser(null);
         }
@@ -65,28 +66,29 @@ export function AuthProvider({ children }) {
 
   // login helper — call after successful /auth/login response
   const login = ({ accessToken, fullName, email, avatar = null, profileCompleted = false, userId = null }) => {
+    console.log("AuthProvider - login called with:", { accessToken: !!accessToken, fullName, email, avatar, profileCompleted, userId });
+    
     if (accessToken) localStorage.setItem("accessToken", accessToken);
-    setUser({
+    
+    const userData = {
       name: fullName || email?.split?.("@")?.[0] || "User",
       email: email || "",
       avatar,
       isLoggedIn: true,
       profileCompleted: !!profileCompleted,
       userId: userId || null,
-    });
+    };
+    console.log("AuthProvider - login setting user:", userData);
+    setUser(userData);
   };
 
   // logout helper — revokes on server and clears local state
   const logout = async () => {
     try {
-      await fetch("http://localhost:5000/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
+      await authAPI.logout();
     } catch (err) {
       console.warn("Logout request failed:", err);
     } finally {
-      localStorage.removeItem("accessToken");
       setUser(null);
     }
   };

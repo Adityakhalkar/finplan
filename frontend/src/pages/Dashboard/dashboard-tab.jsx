@@ -1,51 +1,116 @@
+import { useState, useEffect } from "react"
 import { DollarSign, TrendingUp, Target, Users, PiggyBank, Home, GraduationCap } from "lucide-react"
+import { profileAPI } from "../../api/profile"
 
 const DashboardTab = ({ userData }) => {
+  const [profileData, setProfileData] = useState(null)
+
+  useEffect(() => {
+    loadProfileData()
+  }, [])
+
+  const loadProfileData = async () => {
+    try {
+      const response = await profileAPI.getProfile()
+      if (response.success && response.profile) {
+        setProfileData(response.profile)
+      }
+    } catch (error) {
+      console.error('Error loading profile data:', error)
+    }
+  }
+
+  const parseGoalData = () => {
+    if (!profileData?.financial_goals) return { goalName: "N/A", targetAmount: 0, goalDate: null }
+    
+    try {
+      // Try to parse as JSON (new format)
+      const goals = JSON.parse(profileData.financial_goals)
+      if (Array.isArray(goals) && goals.length > 0) {
+        const primaryGoal = goals[0]
+        return {
+          goalName: primaryGoal.name || "N/A",
+          targetAmount: primaryGoal.amount || 0,
+          goalDate: primaryGoal.date || null
+        }
+      }
+    } catch (e) {
+      // If not JSON, assume it's text goals
+      return {
+        goalName: profileData.financial_goals,
+        targetAmount: 50000, // default target
+        goalDate: null
+      }
+    }
+    
+    return { goalName: "N/A", targetAmount: 0, goalDate: null }
+  }
+
+  const calculateGoalProgress = () => {
+    if (!profileData) return { progress: "N/A", change: "No data" }
+    
+    const currentSavings = profileData.savings || 0
+    const { targetAmount } = parseGoalData()
+    
+    if (targetAmount === 0) return { progress: "N/A", change: "No target set" }
+    
+    const progressPercent = Math.min(100, Math.round((currentSavings / targetAmount) * 100))
+    return { progress: `${progressPercent}%`, change: `+${Math.round(progressPercent / 10)}%` }
+  }
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
-      currency: "USD",
+      currency: "INR",
     }).format(amount)
   }
 
   const getGoalIcon = (goal) => {
-    switch (goal) {
-      case "retirement":
-        return <PiggyBank className="w-6 h-6 text-emerald-600" />
-      case "child_education":
-        return <GraduationCap className="w-6 h-6 text-indigo-600" />
-      case "buying_home":
-        return <Home className="w-6 h-6 text-blue-600" />
-      default:
-        return <Target className="w-6 h-6 text-gray-600" />
+    const goalLower = goal?.toLowerCase() || ""
+    
+    if (goalLower.includes("retirement")) {
+      return <PiggyBank className="w-6 h-6 text-emerald-600" />
     }
+    if (goalLower.includes("education") || goalLower.includes("child")) {
+      return <GraduationCap className="w-6 h-6 text-indigo-600" />
+    }
+    if (goalLower.includes("home") || goalLower.includes("house") || goalLower.includes("buy")) {
+      return <Home className="w-6 h-6 text-blue-600" />
+    }
+    if (goalLower.includes("car") || goalLower.includes("vehicle")) {
+      return <Target className="w-6 h-6 text-purple-600" />
+    }
+    
+    return <Target className="w-6 h-6 text-gray-600" />
   }
 
+  const goalProgress = calculateGoalProgress()
+  const goalData = parseGoalData()
+  
   const stats = [
     {
       title: "Monthly Income",
-      value: formatCurrency(userData?.monthly_income || 0),
+      value: formatCurrency(profileData?.income || 0),
       icon: DollarSign,
       change: "+12.5%",
       positive: true,
     },
     {
       title: "Monthly Savings",
-      value: formatCurrency(userData?.monthly_savings || 0),
+      value: formatCurrency(profileData?.savings || 0),
       icon: TrendingUp,
       change: "+8.2%",
       positive: true,
     },
     {
       title: "Goal Progress",
-      value: "68%",
+      value: goalProgress.progress,
       icon: Target,
-      change: "+5.1%",
-      positive: true,
+      change: goalProgress.change,
+      positive: goalProgress.progress !== "N/A",
     },
     {
-      title: "Dependents",
-      value: userData?.number_of_dependents || 0,
+      title: "Age",
+      value: profileData?.age || "N/A",
       icon: Users,
       change: "No change",
       positive: null,
@@ -57,7 +122,7 @@ const DashboardTab = ({ userData }) => {
       {/* Welcome */}
       <div className="text-center lg:text-left">
         <h2 className="text-3xl font-bold text-gray-900">
-          Welcome back, <span className="text-blue-600">{userData?.full_name || "User"}</span>
+          Welcome Back!
         </h2>
         <p className="text-gray-600 mt-2 text-lg">Here’s your personalized financial dashboard</p>
       </div>
@@ -107,30 +172,28 @@ const DashboardTab = ({ userData }) => {
             <h3 className="text-lg font-semibold text-green-900 bg-green-100 rounded-2xl py-1 px-4 border border-green-300">Profile Summary</h3>
             <Users className="w-5 h-5 text-gray-400" />
           </div>
-          <div className="p-6 grid grid-cols-2 gap-6 text-sm">
+          <div className="p-6 grid grid-cols-2 gap-6">
             <div>
               <p className="text-gray-500">Age</p>
               <p className="font-semibold text-gray-900">
-                {userData?.date_of_birth
-                  ? new Date().getFullYear() - new Date(userData.date_of_birth).getFullYear()
-                  : "N/A"}
+                {profileData?.age || "N/A"}
               </p>
             </div>
             <div>
-              <p className="text-gray-500">Occupation</p>
-              <p className="font-semibold text-gray-900 capitalize">
-                {userData?.occupation_type?.replace("_", " ") || "N/A"}
+              <p className="text-gray-500">Income</p>
+              <p className="font-semibold text-gray-900">
+                {formatCurrency(profileData?.income || 0)}
               </p>
             </div>
             <div>
-              <p className="text-gray-500">Marital Status</p>
-              <p className="font-semibold text-gray-900 capitalize">
-                {userData?.marital_status?.replace("_", " ") || "N/A"}
+              <p className="text-gray-500">Expenses</p>
+              <p className="font-semibold text-gray-900">
+                {formatCurrency(profileData?.expenses || 0)}
               </p>
             </div>
             <div>
               <p className="text-gray-500">Risk Level</p>
-              <p className="font-semibold text-gray-900 capitalize">{userData?.risk_comfort_level || "N/A"}</p>
+              <p className="font-semibold text-gray-900 capitalize">{profileData?.risk_tolerance || "N/A"}</p>
             </div>
           </div>
         </div>
@@ -138,33 +201,33 @@ const DashboardTab = ({ userData }) => {
         {/* Primary Goal */}
         <div className="bg-white rounded-2xl shadow-md border border-gray-100">
           <div className="p-6 border-b border-gray-100 flex items-center">
-            {getGoalIcon(userData?.primary_goal)}
+            {getGoalIcon(goalData.goalName)}
             <h3 className="ml-2 text-lg font-semibold text-green-900 bg-green-100 rounded-2xl py-1 px-4 border border-green-300">Primary Goal</h3>
           </div>
           <div className="p-6 space-y-4 text-sm">
             <div>
-              <p className="text-gray-500">Goal Type</p>
+              <p className="text-gray-500">Goal Name</p>
               <p className="font-semibold text-gray-900 capitalize">
-                {userData?.primary_goal?.replace("_", " ") || "N/A"}
+                {goalData.goalName}
               </p>
             </div>
             <div>
               <p className="text-gray-500">Target Amount</p>
-              <p className="font-semibold text-gray-900">{formatCurrency(userData?.goal_target_amount || 0)}</p>
+              <p className="font-semibold text-gray-900">{formatCurrency(goalData.targetAmount)}</p>
             </div>
             <div>
-              <p className="text-gray-500">Timeline</p>
-              <p className="font-semibold text-gray-900">{userData?.goal_timeline_years || 0} years</p>
+              <p className="text-gray-500">Current Savings</p>
+              <p className="font-semibold text-gray-900">{formatCurrency(profileData?.savings || 0)}</p>
             </div>
 
             {/* Progress bar */}
             <div className="pt-2">
               <div className="flex justify-between text-sm mb-1">
                 <span className="text-gray-600">Progress</span>
-                <span className="text-gray-900">68%</span>
+                <span className="text-gray-900">{goalProgress.progress}</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2">
-                <div className="bg-gradient-to-r from-green-400 to-emerald-600 h-2 rounded-full" style={{ width: "68%" }} />
+                <div className="bg-gradient-to-r from-green-400 to-emerald-600 h-2 rounded-full" style={{ width: goalProgress.progress }} />
               </div>
             </div>
           </div>
@@ -180,19 +243,19 @@ const DashboardTab = ({ userData }) => {
           <div className="p-4 rounded-lg hover:bg-gray-50 transition">
             <p className="text-sm text-gray-500">Monthly Income</p>
             <p className="text-2xl font-bold text-green-600 mt-1">
-              {formatCurrency(userData?.monthly_income || 0)}
+              {formatCurrency(profileData?.income || 0)}
             </p>
           </div>
           <div className="p-4 rounded-lg hover:bg-gray-50 transition">
             <p className="text-sm text-gray-500">Monthly Expenses</p>
             <p className="text-2xl font-bold text-red-600 mt-1">
-              {formatCurrency(userData?.monthly_expenses || 0)}
+              {formatCurrency(profileData?.expenses || 0)}
             </p>
           </div>
           <div className="p-4 rounded-lg hover:bg-gray-50 transition">
-            <p className="text-sm text-gray-500">Net Savings</p>
+            <p className="text-sm text-gray-500">Monthly Savings</p>
             <p className="text-2xl font-bold text-blue-600 mt-1">
-              {formatCurrency((userData?.monthly_income || 0) - (userData?.monthly_expenses || 0))}
+              {formatCurrency(profileData?.savings || 0)}
             </p>
           </div>
         </div>

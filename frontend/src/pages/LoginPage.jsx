@@ -38,7 +38,7 @@ export default function LoginPage() {
     try {
       if (isSignUp) {
         // --- SIGNUP ---
-        const res = await fetch("http://localhost:5000/auth/signup", {
+        const res = await fetch("http://localhost:8000/auth/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -61,7 +61,7 @@ export default function LoginPage() {
         return;
       } else {
         // --- LOGIN ---
-        const res = await fetch("http://localhost:5000/auth/login", {
+        const res = await fetch("http://localhost:8000/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",

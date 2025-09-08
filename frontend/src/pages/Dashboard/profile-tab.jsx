@@ -1,29 +1,33 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { User, Save, Edit3, Briefcase, Heart, DollarSign, Target } from "lucide-react"
+import { profileAPI } from "../../api/profile"
 
-/* --- Local UI primitives (replacements for removed imports) --- */
+/* --- Enhanced UI primitives --- */
 const Card = ({ children, className = "", ...props }) => (
-  <div className={`${className} rounded-lg`} {...props}>
+  <div className={`bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden hover:shadow-xl transition-shadow duration-200 ${className}`} {...props}>
     {children}
   </div>
 )
 
 const CardHeader = ({ children, className = "", ...props }) => (
-  <div className={`${className}`} {...props}>
+  <div className={`p-6 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white ${className}`} {...props}>
     {children}
   </div>
 )
 
-const CardTitle = ({ children, className = "", ...props }) => (
-  <h3 className={`text-lg font-semibold ${className}`} {...props}>
-    {children}
-  </h3>
+const CardTitle = ({ children, className = "", icon, ...props }) => (
+  <div className="flex items-center space-x-3">
+    {icon && <div className="p-2 bg-blue-100 rounded-lg">{icon}</div>}
+    <h3 className={`text-xl font-bold text-gray-900 ${className}`} {...props}>
+      {children}
+    </h3>
+  </div>
 )
 
 const CardContent = ({ children, className = "", ...props }) => (
-  <div className={`${className}`} {...props}>
+  <div className={`p-6 ${className}`} {...props}>
     {children}
   </div>
 )
@@ -65,6 +69,8 @@ const TextInput = ({ id, type = "text", value, onChange, disabled = false, class
 /* ---------------- Component ---------------- */
 const ProfileTab = ({ userData = {} }) => {
   const [isEditing, setIsEditing] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [profileData, setProfileData] = useState(null)
   const [formData, setFormData] = useState({
     full_name: userData?.full_name || "",
     date_of_birth: userData?.date_of_birth || "",
@@ -89,6 +95,57 @@ const ProfileTab = ({ userData = {} }) => {
     emergency_fund_amount: userData?.emergency_fund_amount || 0,
   })
 
+  const loadProfile = useCallback(async () => {
+  try {
+    console.log("Loading profile...");
+    const response = await profileAPI.getProfile();
+    console.log("Profile API response:", response);
+
+    if (response?.success && response?.profile) {
+      const profile = response.profile;
+      console.log("Profile data found:", profile);
+
+      setProfileData(profile);
+
+      // Safely update form data based on API response
+      setFormData((prevFormData) => {
+        const updatedFormData = {
+          ...prevFormData,
+          monthly_income: profile.income ?? 0,
+          monthly_expenses: profile.expenses ?? 0,
+          monthly_savings: profile.savings ?? 0,
+          risk_comfort_level: profile.risk_tolerance ?? "",
+          primary_goal: profile.financial_goals ?? "",
+          // If age exists, estimate date_of_birth
+          date_of_birth: profile.age
+            ? new Date(
+                new Date().getFullYear() - profile.age,
+                0,
+                1
+              )
+                .toISOString()
+                .split("T")[0]
+            : "",
+          investment_horizon: profile.investment_experience ?? "",
+        };
+
+        console.log("Updated form data:", updatedFormData);
+        return updatedFormData;
+      });
+    } else {
+      console.log("No profile data found or API call failed");
+    }
+  } catch (error) {
+    console.error("Error loading profile:", error);
+  }
+}, []); // dependencies go here
+
+
+  // Load profile data on component mount
+  useEffect(() => {
+    loadProfile()
+  }, [loadProfile])
+
   const handleInputChange = (field, value) => {
     setFormData((prev) => ({
       ...prev,
@@ -96,39 +153,83 @@ const ProfileTab = ({ userData = {} }) => {
     }))
   }
 
-  const handleSave = () => {
-    // Here you would typically save to database
-    console.log("Saving profile data:", formData)
-    setIsEditing(false)
+  const handleSave = async () => {
+    setLoading(true)
+    try {
+      const response = await profileAPI.updateProfile(formData)
+      if (response.success) {
+        console.log("Profile saved successfully")
+        setIsEditing(false)
+        // Reload profile data to show updated values
+        loadProfile()
+      } else {
+        console.error("Failed to save profile:", response.error)
+        alert("Failed to save profile. Please try again.")
+      }
+    } catch (error) {
+      console.error("Error saving profile:", error)
+      alert("Error saving profile. Please try again.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold text-foreground">Profile Management</h2>
-          <p className="text-muted-foreground mt-2">Update your personal and financial information</p>
+    <div className="space-y-8 max-w-6xl mx-auto">
+      {/* Enhanced Header */}
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-8 border border-blue-100">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <div className="bg-white p-4 rounded-full shadow-md">
+              <User className="w-8 h-8 text-blue-600" />
+            </div>
+            <div>
+              <h2 className="text-3xl font-bold text-gray-900">Profile Management</h2>
+              <p className="text-gray-600 mt-1">Keep your financial information up to date</p>
+              {profileData && (
+                <div className="mt-2 flex items-center space-x-4 text-sm text-gray-500">
+                  <span>Last updated: {new Date(profileData.updated_at).toLocaleDateString()}</span>
+                  <span className="flex items-center">
+                    <div className="w-2 h-2 bg-green-500 rounded-full mr-1"></div>
+                    Profile Complete
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+          <Button 
+            onClick={() => (isEditing ? handleSave() : setIsEditing(true))} 
+            disabled={loading}
+            className={`flex items-center px-6 py-3 rounded-lg font-medium transition-all ${
+              isEditing 
+                ? 'bg-green-600 hover:bg-green-700 text-white shadow-lg' 
+                : 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg hover:shadow-xl'
+            }`}
+          >
+            {loading ? (
+              <>
+                <div className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                Saving...
+              </>
+            ) : isEditing ? (
+              <>
+                <Save className="w-4 h-4 mr-2" />
+                Save Changes
+              </>
+            ) : (
+              <>
+                <Edit3 className="w-4 h-4 mr-2" />
+                Edit Profile
+              </>
+            )}
+          </Button>
         </div>
-        <Button onClick={() => (isEditing ? handleSave() : setIsEditing(true))} className="flex items-center">
-          {isEditing ? (
-            <>
-              <Save className="w-4 h-4 mr-2" />
-              Save Changes
-            </>
-          ) : (
-            <>
-              <Edit3 className="w-4 h-4 mr-2" />
-              Edit Profile
-            </>
-          )}
-        </Button>
       </div>
 
       {/* Personal Information */}
-      <Card className="bg-card">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-card-foreground flex items-center">
-            <User className="w-5 h-5 mr-2" />
+          <CardTitle icon={<User className="w-5 h-5 text-blue-600" />}>
             Personal Information
           </CardTitle>
         </CardHeader>
@@ -196,10 +297,9 @@ const ProfileTab = ({ userData = {} }) => {
       </Card>
 
       {/* Professional Information */}
-      <Card className="bg-card">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-card-foreground flex items-center">
-            <Briefcase className="w-5 h-5 mr-2" />
+          <CardTitle icon={<Briefcase className="w-5 h-5 text-blue-600" />}>
             Professional Information
           </CardTitle>
         </CardHeader>
@@ -244,10 +344,9 @@ const ProfileTab = ({ userData = {} }) => {
       </Card>
 
       {/* Financial Information */}
-      <Card className="bg-card">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-card-foreground flex items-center">
-            <DollarSign className="w-5 h-5 mr-2" />
+          <CardTitle icon={<DollarSign className="w-5 h-5 text-green-600" />}>
             Financial Information
           </CardTitle>
         </CardHeader>
@@ -347,10 +446,9 @@ const ProfileTab = ({ userData = {} }) => {
       </Card>
 
       {/* Investment Goals */}
-      <Card className="bg-card">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-card-foreground flex items-center">
-            <Target className="w-5 h-5 mr-2" />
+          <CardTitle icon={<Target className="w-5 h-5 text-purple-600" />}>
             Investment Goals & Preferences
           </CardTitle>
         </CardHeader>
@@ -422,10 +520,9 @@ const ProfileTab = ({ userData = {} }) => {
       </Card>
 
       {/* Insurance & Emergency Fund */}
-      <Card className="bg-card">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-card-foreground flex items-center">
-            <Heart className="w-5 h-5 mr-2" />
+          <CardTitle icon={<Heart className="w-5 h-5 text-red-500" />}>
             Insurance & Emergency Fund
           </CardTitle>
         </CardHeader>

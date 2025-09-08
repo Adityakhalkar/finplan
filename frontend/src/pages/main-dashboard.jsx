@@ -1,19 +1,20 @@
 import { useState } from "react"
-import { LayoutDashboard, Target, TrendingUp, User } from "lucide-react"
+import { LayoutDashboard, Target, TrendingUp, User, Brain, PieChart } from "lucide-react"
 import DashboardTab from "./Dashboard/dashboard-tab"
-import ResultsTab from "./Dashboard/results-tab"
 import { MarketAnalysisTab } from "./Dashboard/market-analysis-tab"
 import { FinancialGoals } from "./Dashboard/financial-goals";
 import ProfileTab from "./Dashboard/profile-tab"
+import PortfolioTab from "./Dashboard/portfolio-tab"
 
 const MainDashboard = ({ userData }) => {
   const [activeTab, setActiveTab] = useState("dashboard")
 
   const tabs = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "results", label: "Results", icon: Target },
+    { id: "portfolio", label: "Portfolio", icon: PieChart },
     { id: "market", label: "Market Analysis", icon: TrendingUp },
-    { id: "goals", label: "Financial Goals", icon: TrendingUp },
+    { id: "goals", label: "Financial Goals", icon: Target },
+    { id: "ai-insights", label: "AI-Insights", icon: Brain },
     { id: "profile", label: "Profile", icon: User },
   ]
 
@@ -21,12 +22,27 @@ const MainDashboard = ({ userData }) => {
     switch (activeTab) {
       case "dashboard":
         return <DashboardTab userData={userData} />
-      case "results":
-        return <ResultsTab userData={userData} />
+      case "portfolio":
+        return <PortfolioTab />
       case "market":
         return <MarketAnalysisTab />
       case "goals":
         return <FinancialGoals />
+      case "ai-insights":
+        return (
+          <div className="h-full w-full">
+            <div className="w-full bg-white rounded-lg shadow-sm border" style={{ height: 'calc(100vh - 120px)' }}>
+              <iframe 
+                src="http://localhost:8501/?embedded=true" 
+                width="100%" 
+                height="100%"
+                style={{ border: 'none', borderRadius: '8px' }}
+                title="Local Streamlit AI Insights"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              />
+            </div>
+          </div>
+        )
       case "profile":
         return <ProfileTab userData={userData} />
       default:
@@ -38,11 +54,6 @@ const MainDashboard = ({ userData }) => {
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
       <div className="w-64 bg-gray-900 text-white">
-        <div className="p-6">
-          <h1 className="text-xl font-bold text-white">FinancePro</h1>
-          <p className="text-sm text-gray-300 mt-1">Financial Planning</p>
-        </div>
-
         <nav className="mt-8">
           {tabs.map((tab) => {
             const Icon = tab.icon

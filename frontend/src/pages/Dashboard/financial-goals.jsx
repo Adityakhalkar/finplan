@@ -1,57 +1,6 @@
+import { useState, useEffect, useCallback } from "react"
 import { Target, Calendar, TrendingUp, PiggyBank, Home, Car, GraduationCap, Plane } from "lucide-react"
-
-const financialGoals = [
-  {
-    id: 1,
-    title: "Emergency Fund",
-    target: 600000,
-    current: 450000,
-    deadline: "Dec 2025",
-    category: "Safety",
-    icon: PiggyBank,
-    color: "bg-blue-500",
-  },
-  {
-    id: 2,
-    title: "House Down Payment",
-    target: 2000000,
-    current: 800000,
-    deadline: "Jun 2026",
-    category: "Investment",
-    icon: Home,
-    color: "bg-green-500",
-  },
-  {
-    id: 3,
-    title: "New Car",
-    target: 800000,
-    current: 320000,
-    deadline: "Mar 2025",
-    category: "Lifestyle",
-    icon: Car,
-    color: "bg-orange-500",
-  },
-  {
-    id: 4,
-    title: "Child's Education",
-    target: 1500000,
-    current: 200000,
-    deadline: "Dec 2030",
-    category: "Education",
-    icon: GraduationCap,
-    color: "bg-purple-500",
-  },
-  {
-    id: 5,
-    title: "Vacation Fund",
-    target: 300000,
-    current: 180000,
-    deadline: "Dec 2024",
-    category: "Lifestyle",
-    icon: Plane,
-    color: "bg-pink-500",
-  },
-]
+import { profileAPI } from "../../api/profile"
 
 const assetAllocation = [
   { category: "Emergency Fund", percentage: 15, description: "3-6 months of expenses in liquid savings" },
@@ -66,10 +15,132 @@ const assetAllocation = [
 ]
 
 export function FinancialGoals() {
+  const [profileData, setProfileData] = useState(null)
+  const [userGoals, setUserGoals] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  const getGoalIcon = useCallback((goalName) => {
+  if (!goalName) return Target;
+
+  const name = goalName.toLowerCase();
+  if (name.includes("home") || name.includes("house")) return Home;
+  if (name.includes("car") || name.includes("vehicle")) return Car;
+  if (name.includes("education") || name.includes("study")) return GraduationCap;
+  if (name.includes("vacation") || name.includes("travel")) return Plane;
+  if (name.includes("emergency") || name.includes("fund")) return PiggyBank;
+
+  return Target;
+}, []); // no dependencies → stable across renders
+
+const getGoalColor = useCallback((index) => {
+  const colors = [
+    "bg-blue-500",
+    "bg-green-500",
+    "bg-orange-500",
+    "bg-purple-500",
+    "bg-pink-500",
+  ];
+  return colors[index % colors.length];
+}, []);
+
+  const parseUserGoals = useCallback(
+  (financialGoals, profile) => {
+    console.log("Parsing financial goals:", financialGoals);
+    console.log("Profile data:", profile);
+    
+    if (!financialGoals) {
+      console.log("No financial goals found");
+      setUserGoals([]);
+      return;
+  }
+
+    const currentSavings = profile?.savings || 0;
+    console.log("Current savings:", currentSavings);
+
+      try {
+        const goals = JSON.parse(financialGoals);
+        console.log("Parsed goals:", goals);
+        if (Array.isArray(goals)) {
+          const parsedGoals = goals.map((goal, index) => ({
+            id: goal.id || index + 1,
+            title: goal.name || "Financial Goal",
+            target: goal.amount || 0,
+            current: currentSavings,
+            deadline: goal.date
+              ? new Date(goal.date).toLocaleDateString("en-US", {
+                  month: "short",
+                  year: "numeric",
+                })
+              : "N/A",
+            category: goal.type || "General",
+            icon: getGoalIcon(goal.name || ""),
+            color: getGoalColor(index),
+          }));
+          setUserGoals(parsedGoals);
+        } else {
+          // Text-based goal
+          setUserGoals([
+            {
+              id: 1,
+              title: financialGoals,
+              target: 50000,
+              current: currentSavings,
+              deadline: "N/A",
+              category: "General",
+              icon: Target,
+              color: "bg-blue-500",
+            },
+          ]);
+        }
+      } catch (e) {
+        console.log("JSON parse error:", e);
+        console.log("Using fallback for text goal:", financialGoals);
+        // Fallback for invalid JSON
+        setUserGoals([
+          {
+            id: 1,
+            title: financialGoals,
+            target: 50000,
+            current: currentSavings,
+            deadline: "N/A",
+            category: "General",
+            icon: Target,
+            color: "bg-blue-500",
+          },
+          ]);
+        }
+      },
+    [setUserGoals, getGoalIcon, getGoalColor] // dependencies
+  );  
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const response = await profileAPI.getProfile();
+        console.log("Profile API response:", response);
+        if (response.success && response.profile) {
+          console.log("Setting profile data:", response.profile);
+          setProfileData(response.profile);
+          parseUserGoals(response.profile.financial_goals, response.profile);
+        } else {
+          console.log("No profile data or unsuccessful response");
+        }
+      } catch (error) {
+        console.error("Error loading goals:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProfile();
+  }, [parseUserGoals, setProfileData]);
+
+
   const calculateProgress = (current, target) => Math.round((current / target) * 100)
 
-  const calculateTimeToGoal = (current, target, monthlyContribution = 25000) => {
+  const calculateTimeToGoal = (current, target, monthlyContribution = 5000) => {
     const remaining = target - current
+    if (remaining <= 0) return "Goal achieved!"
     const months = Math.ceil(remaining / monthlyContribution)
     return months > 12 ? `${Math.round(months / 12)} years` : `${months} months`
   }
@@ -86,12 +157,24 @@ export function FinancialGoals() {
       </div>
 
       {/* Goals Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {financialGoals.map((goal) => {
-          const progress = calculateProgress(goal.current, goal.target)
-          const Icon = goal.icon
+      {loading ? (
+        <div className="text-center py-8">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent"></div>
+          <p className="mt-2 text-gray-600">Loading your financial goals...</p>
+        </div>
+      ) : userGoals.length === 0 ? (
+        <div className="text-center py-12 bg-gray-50 rounded-lg">
+          <Target className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">No Goals Set Yet</h3>
+          <p className="text-gray-600 mb-4">Start by creating a financial goal in your profile.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {userGoals.map((goal) => {
+            const progress = calculateProgress(goal.current, goal.target)
+            const Icon = goal.icon
 
-          return (
+            return (
             <div key={goal.id} className="border rounded-lg p-4 shadow-sm bg-white space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
@@ -146,9 +229,10 @@ export function FinancialGoals() {
                 </span>
               </div>
             </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Asset Allocation */}
       <div className="border rounded-lg p-4 bg-white shadow-sm">
