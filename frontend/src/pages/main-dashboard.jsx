@@ -33,7 +33,7 @@ const MainDashboard = ({ userData }) => {
           <div className="h-full w-full">
             <div className="w-full bg-white rounded-lg shadow-sm border" style={{ height: 'calc(100vh - 120px)' }}>
               <iframe 
-                src="http://localhost:8501/?embedded=true" 
+                src="http://localhost:8502/?embedded=true" 
                 width="100%" 
                 height="100%"
                 style={{ border: 'none', borderRadius: '8px' }}

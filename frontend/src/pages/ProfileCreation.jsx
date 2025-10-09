@@ -447,7 +447,7 @@ export default function ProfileCreation({ onSave = (payload) => console.log("Fin
     const prefInstruments = preferredAssets || []
 
     // risk level mapping
-    const riskLevel = riskScore < 34 ? "low" : riskScore < 67 ? "moderate" : "high"
+    const riskLevel = riskScore < 34 ? "low" : riskScore < 67 ? "medium" : "high"
 
     // Insurance aggregates
     const healthInsurance = insurancePolicies
